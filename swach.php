@@ -1,15 +1,24 @@
 <?php
 
 /**
- * Plugin Name:Color Picker Plugin
- * Plugin URI: 
- * Description: Adds a color picker field to the 'pa_color' attribute for products.
- * Version: 1.0.0
+ * Plugin Name: Color Picker Plugin
+ * Plugin URI: https://github.com/sorathiyasamaj/Woocommerce-Color-Swatch-Plugin
+ * Description: Adds a color picker field to the 'pa_color' attribute for products and shows color swatches instead of the variation dropdown.
+ * Version: 1.1.0
  * Author: Ahir
- * Author URI: 
+ * Author URI: https://github.com/sorathiyasamaj
  * License: GPL-2.0+
  * License URI: http://www.gnu.org/licenses/gpl-2.0.txt
+ * Text Domain: looksyourstyle
+ * Requires at least: 5.8
+ * Requires PHP: 7.4
+ * WC requires at least: 6.0
  */
+
+if (!defined('ABSPATH')) {
+    exit; // Exit if accessed directly.
+}
+
 /**
  * Add meta field to pa_color taxonomy
  */
@@ -17,7 +26,7 @@ function add_color_meta_field()
 {
 ?>
     <div class="form-field term-group">
-        <label for="color-preview"><?php _e('Color', 'looksyourstyle'); ?></label>
+        <label for="color-preview"><?php esc_html_e('Color', 'looksyourstyle'); ?></label>
         <input type="text" class="color-field" name="color" id="color-preview" value="#ffffff">
     </div>
 <?php
@@ -31,8 +40,10 @@ add_action('pa_color_add_form_fields', 'add_color_meta_field');
 function save_color_meta_field($term_id)
 {
     if (isset($_POST['color']) && '' !== $_POST['color']) {
-        $color = sanitize_hex_color($_POST['color']);
-        add_term_meta($term_id, 'color', $color, true);
+        $color = sanitize_hex_color(wp_unslash($_POST['color']));
+        if ($color) {
+            add_term_meta($term_id, 'color', $color, true);
+        }
     }
 }
 add_action('created_pa_color', 'save_color_meta_field');
@@ -46,8 +57,8 @@ function edit_color_meta_field($term)
     $color = get_term_meta($term->term_id, 'color', true);
 ?>
     <tr class="form-field term-group-wrap">
-        <th scope="row"><label for="color-preview"><?php _e('Color', 'looksyourstyle'); ?></label></th>
-        <td><input type="text" class="color-field" name="color" id="color-preview" value="<?php echo $color; ?>"></td>
+        <th scope="row"><label for="color-preview"><?php esc_html_e('Color', 'looksyourstyle'); ?></label></th>
+        <td><input type="text" class="color-field" name="color" id="color-preview" value="<?php echo esc_attr($color); ?>"></td>
     </tr>
 <?php
 }
@@ -60,8 +71,10 @@ add_action('pa_color_edit_form_fields', 'edit_color_meta_field');
 function update_color_meta_field($term_id)
 {
     if (isset($_POST['color']) && '' !== $_POST['color']) {
-        $color = sanitize_hex_color($_POST['color']);
-        update_term_meta($term_id, 'color', $color);
+        $color = sanitize_hex_color(wp_unslash($_POST['color']));
+        if ($color) {
+            update_term_meta($term_id, 'color', $color);
+        }
     }
 }
 add_action('edited_pa_color', 'update_color_meta_field');
@@ -85,7 +98,9 @@ function populate_color_preview_column($content, $column_name, $term_id)
 {
     if ('color' === $column_name) {
         $color = get_term_meta($term_id, 'color', true);
-        $content .= '<div class="color-preview" style="background-color: ' . $color . ';"></div>';
+        if ($color) {
+            $content .= '<div class="color-preview" style="background-color: ' . esc_attr($color) . ';"></div>';
+        }
     }
     return $content;
 }
@@ -103,12 +118,11 @@ add_action('admin_head-edit-tags.php', 'add_color_preview_styles');
 
 
 /**
-
-Enqueue the color picker script
+ * Enqueue the color picker script
  */
 function enqueue_color_picker_script()
 {
-    if (is_admin() && isset($_GET['taxonomy']) && $_GET['taxonomy'] === 'pa_color') {
+    if (is_admin() && isset($_GET['taxonomy']) && 'pa_color' === sanitize_text_field(wp_unslash($_GET['taxonomy']))) {
         wp_enqueue_style('wp-color-picker');
         wp_enqueue_script('wp-color-picker');
     }
@@ -117,14 +131,13 @@ add_action('admin_enqueue_scripts', 'enqueue_color_picker_script');
 
 function enqueue_variation_swatches_styles()
 {
-    wp_enqueue_style('variation-swatches', plugin_dir_url(__FILE__) . '/css/variation-swatches.css');
+    wp_enqueue_style('variation-swatches', plugin_dir_url(__FILE__) . 'css/variation-swatches.css', array(), '1.1.0');
 }
 add_action('wp_enqueue_scripts', 'enqueue_variation_swatches_styles');
 
 
 /**
-    
-    Add color picker to pa_color taxonomy term meta fields
+ * Add color picker to pa_color taxonomy term meta fields
  */
 function add_color_picker_to_pa_color_meta_fields()
 {
@@ -141,15 +154,19 @@ function add_color_picker_to_pa_color_meta_fields()
 add_action('admin_head-edit-tags.php', 'add_color_picker_to_pa_color_meta_fields');
 add_action('admin_head-term.php', 'add_color_picker_to_pa_color_meta_fields');
 add_action('admin_head-edit.php', 'add_color_picker_to_pa_color_meta_fields');
+
 function add_custom_options_below_dropdown($html, $args)
 {
     // Check if the attribute is 'pa_color'
-    if ($args['attribute'] === 'pa_color') {
-        $html .= '<ul class="swatch-' . $args['attribute'] . '">';
+    if ('pa_color' === $args['attribute']) {
+        $html .= '<ul class="swatch-' . esc_attr($args['attribute']) . '">';
         foreach ($args['options'] as $term) {
             $term_obj = get_term_by('slug', $term, $args['attribute']);
+            if (!$term_obj) {
+                continue;
+            }
             $color = get_term_meta($term_obj->term_id, 'color', true);
-            $html .= '<li aria-checked="" tabindex="0" class="variable-item color-variable-item color-variable-item-' . $term . '" title="' . $term . '" data-title="' . $args['attribute'] . '" data-value="' . $term . '" role="radio">';
+            $html .= '<li aria-checked="" tabindex="0" class="variable-item color-variable-item color-variable-item-' . esc_attr($term) . '" title="' . esc_attr($term) . '" data-title="' . esc_attr($args['attribute']) . '" data-value="' . esc_attr($term) . '" role="radio">';
             $html .= '<div class="variable-item-contents">';
             $html .= '<span class="variable-item-span variable-item-span-color" style="background-color: ' . esc_attr($color) . '"></span>';
             $html .= '</div>';
